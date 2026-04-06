@@ -1,0 +1,14 @@
+# 核心依赖
+flask>=3.0.0
+pyyaml>=6.0
+garth>=0.4.46
+requests>=2.31.0
+
+# LLM 支持（按需安装）
+openai>=1.30.0          # DeepSeek 和 OpenAI/GPT 共用
+anthropic>=0.28.0       # Claude
+google-generativeai>=0.7.0  # Gemini
+
+# 可选功能
+apscheduler>=3.10.0     # 定时任务
+markdown>=3.5.0         # HTML 报告导出

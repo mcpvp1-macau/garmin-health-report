@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Project specific
+data/
+reports/
+logs/
+config.yaml.bak
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+
+# Build and distribution
+build/
+dist/
+*.egg-info/
+.pyinstaller_cache/
+*.spec
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo

@@ -1,0 +1,57 @@
+garmin:
+  email: ''
+  password: ''
+  is_cn: true
+
+llm:
+  default: deepseek
+  deepseek:
+    api_key: ''
+    model: deepseek-chat
+    base_url: https://api.deepseek.com
+  claude:
+    api_key: ''
+    model: claude-sonnet-4-6
+  openai:
+    api_key: ''
+    model: gpt-4o
+    base_url: https://api.openai.com/v1
+  gemini:
+    api_key: ''
+    model: gemini-2.0-flash
+
+report:
+  language: zh
+  focus: ''
+
+greeting:
+  morning:
+    enabled: false
+    time: 07:30
+    feishu_push: true
+
+schedule:
+  enabled: false
+  daily_report_time: 00:00
+  weekly_report_day: 0
+  weekly_report_time: 08:30
+
+sync:
+  local:
+    enabled: true
+    format: markdown
+  feishu:
+    enabled: false
+    webhook_url: ''
+    daily_enabled: true
+    daily_push_mode: both
+    daily_time: '23:30'
+    weekly_enabled: true
+    weekly_push_mode: both
+    weekly_day: 0
+    weekly_time: 08:30
+
+app:
+  port: 8080
+  auto_open_browser: true
+  data_retention_days: 365

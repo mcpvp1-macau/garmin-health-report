@@ -1,0 +1,1624 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Garmin Health Report</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
+<style>
+:root {
+  --bg: #0f1115;
+  --surface: #13131a;
+  --surface2: #1a1a24;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #f3f4f6;
+  --text2: #9ca3af;
+  --text3: #6b7280;
+  --accent: #6366f1;
+  --accent2: #818cf8;
+  --accent-glow: rgba(99,102,241,0.15);
+  --green: #10b981;
+  --orange: #f59e0b;
+  --red: #ef4444;
+  --radius: 16px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'PingFang SC', sans-serif;
+       background: var(--bg); color: var(--text); min-height: 100vh;
+       -webkit-font-smoothing: antialiased; font-size: 15px; position: relative; }
+::selection { background: var(--accent); color: white; }
+
+/* ── Sidebar ── */
+.layout { display: flex; min-height: 100vh; overflow-x: hidden; }
+.sidebar { width: 250px; background: var(--surface); border-right: 1px solid var(--border);
+           padding: 36px 24px; display: flex; flex-direction: column; position: fixed;
+           top: 0; left: 0; bottom: 0; z-index: 10; }
+.sidebar .logo { display: flex; align-items: center; gap: 14px; padding: 0 4px; margin-bottom: 48px; }
+.sidebar .logo-icon { width: 40px; height: 40px; border-radius: 12px;
+                      background: linear-gradient(135deg, var(--accent), #a78bfa);
+                      display: flex; align-items: center; justify-content: center; font-size: 20px; color: white; font-weight: bold; box-shadow: 0 4px 12px var(--accent-glow); }
+.sidebar .logo-text { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.sidebar .logo-sub { font-size: 12px; color: var(--text3); font-weight: 500; margin-top: 2px; }
+.nav-item { display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+            border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 500; color: var(--text2);
+            transition: all 0.2s ease-out; margin-bottom: 6px; position: relative; overflow: hidden; }
+.nav-item:hover { background: var(--surface2); color: var(--text); }
+.nav-item.active { background: var(--accent-glow); color: var(--accent2); font-weight: 600; }
+.nav-item.active::before { content: ''; position: absolute; left: 0; top: 20%; bottom: 20%; width: 4px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.nav-item span.icon { font-size: 17px; width: 24px; text-align: center; font-weight: 700; opacity: 0.7; transition: opacity 0.2s; }
+.nav-item.active span.icon { opacity: 1; }
+.sidebar-footer { margin-top: auto; padding: 20px 8px 0; border-top: 1px solid var(--border); }
+.sidebar-footer p { font-size: 12px; color: var(--text3); font-weight: 500; letter-spacing: 0.02em; }
+
+/* ── Main ── */
+.main { margin-left: 250px; flex: 1; padding: 48px 56px 80px; max-width: none; width: calc(100vw - 250px); animation: fadePageIn 0.3s ease-out; }
+.page { display: none; opacity: 0; transform: translateY(10px); transition: all 0.3s ease-out; }
+.page.active { display: block; opacity: 1; transform: translateY(0); }
+@keyframes fadePageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.page-title { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 32px; display: flex; align-items: center; gap: 12px; }
+
+/* ── Cards ── */
+.card { background: var(--surface); border: 1px solid var(--border);
+        border-radius: var(--radius); padding: 28px 32px; margin-bottom: 24px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+        transition: all 0.2s ease-out; position: relative; overflow: hidden; }
+.card:hover { border-color: rgba(255,255,255,0.12); box-shadow: 0 8px 30px rgba(0,0,0,0.06); }
+.card-header { display: flex; align-items: center; justify-content: space-between;
+               margin-bottom: 24px; }
+.card-title { font-size: 15px; font-weight: 700; color: var(--text);
+              text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; gap: 8px; }
+.card-title::before { content: ''; display: inline-block; width: 4px; height: 14px; background: var(--accent); border-radius: 2px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+@media(max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+/* ── Generate Panel ── */
+.gen-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+.field { min-width: 160px; flex: 1; }
+.field label { display: block; font-size: 12px; color: var(--text3); margin-bottom: 8px;
+               text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+.field select, .field input {
+  background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+  padding: 10px 14px; border-radius: 10px; font-size: 14px; outline: none;
+  transition: all 0.2s; width: 100%; }
+.field select:focus, .field input:focus { border-color: var(--accent); background: var(--surface); }
+
+.btn { padding: 10px 20px; border-radius: 10px; border: 1px solid var(--border);
+       cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.2s;
+       background: var(--surface2); color: var(--text); }
+.btn:hover { border-color: rgba(255,255,255,0.2); background: var(--surface); }
+.btn:active { transform: scale(0.98); }
+.btn-primary { background: var(--accent); border: 1px solid var(--accent); color: white; }
+.btn-primary:hover { background: var(--accent2); border-color: var(--accent2); }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+.btn-sm { padding: 8px 16px; font-size: 13px; }
+
+/* ── Status ── */
+.status { padding: 12px 16px; border-radius: 10px; font-size: 14px; margin-top: 16px; font-weight: 500;
+          display: none; border: 1px solid var(--border); animation: slideIn 0.2s ease-out; }
+@keyframes slideIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+.status.loading { display: flex; align-items: center; gap: 10px;
+                  background: rgba(99,102,241,0.08); border-color: rgba(99,102,241,0.2); color: var(--accent2); }
+.status.success { display: block; background: rgba(16,185,129,0.08);
+                  border-color: rgba(16,185,129,0.2); color: var(--green); }
+.status.error { display: block; background: rgba(239,68,68,0.08);
+                border-color: rgba(239,68,68,0.2); color: var(--red); }
+.spinner { width: 16px; height: 16px; border: 2px solid rgba(99,102,241,0.3);
+           border-top-color: var(--accent); border-radius: 50%;
+           animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Report Render ── */
+.report-box { background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+              padding: 32px; max-height: 70vh; overflow-y: auto; font-size: 15px;
+              line-height: 1.8; }
+.report-box::-webkit-scrollbar { width: 6px; }
+.report-box::-webkit-scrollbar-thumb { background: var(--text3); border-radius: 3px; }
+.report-box h1 { font-size: 22px; color: var(--text); border-bottom: 1px solid var(--border);
+                  padding-bottom: 16px; margin-bottom: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.report-box h2 { font-size: 17px; color: var(--accent2); margin-top: 32px; margin-bottom: 12px;
+                  padding-bottom: 8px; border-bottom: 1px solid var(--border); font-weight: 700; }
+.report-box h3 { font-size: 15px; color: var(--text); margin-top: 20px; font-weight: 600; }
+.report-box blockquote { border-left: 3px solid var(--accent); padding: 12px 16px;
+                          background: var(--surface2); border-radius: 0 8px 8px 0;
+                          margin: 16px 0; font-size: 14px; color: var(--text2); }
+.report-box ul, .report-box ol { padding-left: 20px; }
+.report-box li { margin-bottom: 6px; }
+.report-box hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
+.report-box strong { color: var(--text); font-weight: 700; }
+.report-box table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 16px 0; }
+.report-box th { background: var(--surface2); color: var(--text2); padding: 10px;
+                  text-align: left; font-weight: 600; border-bottom: 1px solid var(--border); }
+.report-box td { padding: 10px; border-bottom: 1px solid var(--border); }
+
+/* ── Report List ── */
+.rlist { list-style: none; }
+.ritem { display: flex; align-items: center; gap: 14px; padding: 12px 10px; border-radius: 8px;
+         border-bottom: 1px solid var(--border); cursor: pointer; transition: all 0.15s; }
+.ritem:hover { background: var(--surface2); }
+.ritem:last-child { border-bottom: none; }
+.rbadge { font-size: 11px; padding: 4px 8px; border-radius: 6px; font-weight: 600;
+          letter-spacing: 0.03em; text-transform: uppercase; }
+.rbadge-daily { background: rgba(99,102,241,0.15); color: var(--accent2); }
+.rbadge-trend { background: rgba(16,185,129,0.15); color: var(--green); }
+.rdate { font-size: 14px; color: var(--text); min-width: 90px; font-variant-numeric: tabular-nums; }
+.rmodel { font-size: 12px; color: var(--text3); font-weight: 500; }
+
+/* ── Charts ── */
+.chart-wrap { position: relative; height: 260px; }
+
+/* ── Template editor ── */
+.template-code { width: 100%; min-height: 400px; background: var(--bg);
+                  border: 1px solid var(--border); border-radius: 12px; color: var(--text);
+                  padding: 20px; font-family: 'SF Mono', 'Fira Code', 'Menlo', monospace;
+                  font-size: 13px; line-height: 1.7; resize: vertical; outline: none; transition: border-color 0.2s; }
+.template-code:focus { border-color: var(--accent); }
+
+/* ── Empty state ── */
+.empty { color: var(--text3); font-size: 14px; padding: 32px 0; text-align: center; font-weight: 500; }
+
+/* ── Chart Toggles ── */
+.chart-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 20px; background: var(--surface2); border: 1px solid var(--border); font-size: 13px; cursor: pointer; transition: all 0.2s ease-out; user-select: none; }
+.chart-toggle:hover { background: rgba(255,255,255,0.05); }
+.chart-toggle.active { background: var(--accent-glow); border-color: var(--accent); color: var(--accent2); }
+.chart-toggle svg { width: 14px; height: 14px; opacity: 0; transform: scale(0.5); transition: all 0.2s; }
+.chart-toggle.active svg { opacity: 1; transform: scale(1); }
+
+/* ── Settings Tabs ── */
+.settings-nav { display: flex; gap: 12px; margin-bottom: 32px; border-bottom: 1px solid var(--border); padding-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
+.settings-nav::-webkit-scrollbar { display: none; }
+.settings-tab { padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--text2); cursor: pointer; transition: all 0.2s; white-space: nowrap; position: relative; }
+.settings-tab:hover { background: var(--surface2); color: var(--text); }
+.settings-tab.active { background: var(--accent-glow); color: var(--accent2); }
+.settings-panel { display: none; animation: slideUpFade 0.3s ease-out; }
+.settings-panel.active { display: block; }
+@keyframes slideUpFade { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ── Settings ── */
+.settings-grid { display: flex; flex-direction: column; gap: 20px; }
+.field-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+.field-wide { flex: 1; min-width: 220px; }
+.settings-section-label { font-size: 13px; font-weight: 600; color: var(--accent2);
+                          text-transform: uppercase; letter-spacing: 0.05em;
+                          margin-top: 12px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+.settings-hint { font-size: 12px; color: var(--text3); margin-top: 6px; line-height: 1.6; font-weight: 500; }
+@media(max-width: 900px) {
+  .main { margin-left: 0; padding: 24px 20px 96px; width: 100vw; }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .sidebar { transform: translateX(-100%); transition: transform 0.3s ease-out; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-text">佳明中国-正则科技</div>
+        <div class="logo-sub">健康数据库</div>
+      </div>
+    </div>
+
+    <div class="nav-item active" onclick="go('dashboard',this)">
+      <span class="icon">-</span> 仪表盘
+    </div>
+    <div class="nav-item" onclick="go('history',this)">
+      <span class="icon">-</span> 历史报告
+    </div>
+    <div class="nav-item" onclick="go('trends',this)">
+      <span class="icon">-</span> 趋势图表
+    </div>
+    <div class="nav-item" onclick="go('templates',this)">
+      <span class="icon">-</span> 模板管理
+    </div>
+    <div class="nav-item" onclick="go('settings',this)">
+      <span class="icon">-</span> 系统设置
+    </div>
+    <div class="nav-item" onclick="go('help',this)">
+      <span class="icon">-</span> 帮助指南
+    </div>
+
+    <div class="sidebar-footer">
+      <p>v1.0 · 数据存于本地</p>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <!-- ====== Dashboard ====== -->
+    <div id="p-dashboard" class="page active">
+      <div class="page-title">仪表盘</div>
+
+      <div class="card">
+        <div class="card-header"><span class="card-title">生成报告</span></div>
+        <div class="gen-row">
+          <div class="field">
+            <label>类型</label>
+            <select id="rType" onchange="onTypeSwitch()">
+              <option value="daily">每日日报</option>
+              <option value="trend">趋势报告</option>
+            </select>
+          </div>
+          <div class="field" id="fDate">
+            <label>日期</label>
+            <input type="date" id="rDate" value="{{ today }}">
+          </div>
+          <div class="field" id="fDays" style="display:none">
+            <label>范围</label>
+            <select id="rDays">
+              <option value="7">7 天</option>
+              <option value="14">14 天</option>
+              <option value="30">30 天</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>模型</label>
+            <select id="rModel">
+              {% for m in available_models %}
+              <option value="{{ m }}" {% if m == default_model %}selected{% endif %}>
+                {{ {'deepseek':'DeepSeek','claude':'Claude','openai':'GPT-4o','gemini':'Gemini'}.get(m, m) }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field" id="rTemplateWrap">
+            <label>模板</label>
+            <select id="rTemplate">
+              {% for t in templates %}
+              <option value="{{ t.file }}" data-kind="{{ t.kind }}">{{ t.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button class="btn btn-primary" id="genBtn" onclick="generate()">生成报告</button>
+        </div>
+        <div class="status" id="status"></div>
+      </div>
+
+      <!-- 早安问候快捷卡片 -->
+      <div class="card" style="margin-top:8px">
+        <div class="card-header"><span class="card-title">早安问候</span></div>
+        <div class="gen-row" style="align-items:center">
+          <div style="flex:1;font-size:14px;color:var(--text2);line-height:1.6">
+            基于昨晚睡眠、HRV、身体电量和训练准备度，生成简短的晨间训练建议并推送到飞书。
+          </div>
+          <button class="btn btn-primary" id="greetBtn" onclick="sendMorningGreeting()">🌅 发送早安问候</button>
+        </div>
+        <div class="status" id="greetStatus"></div>
+      </div>
+
+      <div id="reportCard" style="display:none">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">报告内容</span>
+            <button class="btn btn-sm" onclick="copyReport()">复制 Markdown</button>
+          </div>
+          <div class="report-box" id="reportBox"></div>
+        </div>
+      </div>
+
+      <div style="margin-top:8px">
+        <div class="card">
+          <div class="card-header"><span class="card-title">最近报告</span></div>
+          <ul class="rlist" id="recentList">
+            {% if recent_reports %}
+              {% for r in recent_reports %}
+              <li class="ritem" onclick="loadReport({{ r.id }})">
+                <span class="rbadge {{ 'rbadge-daily' if r.type == 'daily' else 'rbadge-trend' }}">
+                  {{ '日报' if r.type == 'daily' else '趋势' }}
+                </span>
+                <span class="rdate">{{ r.date }}</span>
+                <span class="rmodel">{{ r.model or '' }}</span>
+              </li>
+              {% endfor %}
+            {% else %}
+              <li class="empty">暂无报告，点击上方「生成报告」开始</li>
+            {% endif %}
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== History ====== -->
+    <div id="p-history" class="page">
+      <div class="page-title">历史报告</div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><span class="card-title">全部报告</span></div>
+          <ul class="rlist" id="histList"><li class="empty">加载中...</li></ul>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">详情</span></div>
+          <div class="report-box" id="histDetail" style="min-height:400px">
+            <p class="empty">选择一篇报告查看</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== Trends ====== -->
+    <div id="p-trends" class="page">
+      <div class="page-title" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between;width:100%">
+        <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+          趋势图表
+          <select id="trendRange" onchange="loadTrends()" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:8px;font-size:13px">
+            <option value="7">7 天</option>
+            <option value="14">14 天</option>
+            <option value="30" selected>30 天</option>
+          </select>
+          <button class="btn btn-sm btn-primary" id="trendRefreshBtn" onclick="refreshTrends()">刷新趋势数据</button>
+          <span id="trendUpdatedAt" style="font-size:12px;color:var(--text3);font-weight:500">尚未刷新</span>
+        </div>
+        <button class="btn btn-sm" onclick="toggleChartEditor()" style="display:flex;align-items:center;gap:6px">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 19 19 12 12 5"></polygon><polygon points="5 19 12 12 5 5"></polygon></svg>
+          显示设置
+        </button>
+      </div>
+
+      <div id="chartEditor" class="card" style="display:none; margin-bottom: 20px; animation: slideUpFade 0.2s ease-out;">
+        <div class="card-header" style="margin-bottom:16px"><span class="card-title">图表显示设置</span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;" id="chartToggles">
+          <!-- Toggles will be injected here -->
+        </div>
+      </div>
+
+      <div class="status" id="trendStatus" style="margin-top:-12px;margin-bottom:20px"></div>
+      <div class="grid-3">
+        <!-- 第 1 组：睡眠 -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">睡眠评分与时长</span></div>
+          <div class="chart-wrap"><canvas id="tSleep"></canvas></div>
+        </div>
+        <!-- 第 2 组：心率与血氧 -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">静息心率与血氧</span></div>
+          <div class="chart-wrap"><canvas id="tHR"></canvas></div>
+        </div>
+        <!-- 第 3 组：HRV -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">HRV 趋势</span></div>
+          <div class="chart-wrap"><canvas id="tHRV"></canvas></div>
+        </div>
+        <!-- 第 4 组：身体电量 -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">身体电量收支</span></div>
+          <div class="chart-wrap"><canvas id="tRecovery"></canvas></div>
+        </div>
+        <!-- 第 5 组：压力 -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">平均压力</span></div>
+          <div class="chart-wrap"><canvas id="tStress"></canvas></div>
+        </div>
+        <!-- 第 6 组：训练与恢复 -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">训练准备度与状态</span></div>
+          <div class="chart-wrap"><canvas id="tReadiness"></canvas></div>
+        </div>
+        <!-- 第 7 组：步数 -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">日常步数</span></div>
+          <div class="chart-wrap"><canvas id="tSteps"></canvas></div>
+        </div>
+        <!-- 第 8 组：消耗与活动 -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">热量与强度分钟</span></div>
+          <div class="chart-wrap"><canvas id="tCalories"></canvas></div>
+        </div>
+        <!-- 第 9 组：补水与呼吸 -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">补水与呼吸频率</span></div>
+          <div class="chart-wrap"><canvas id="tHydration"></canvas></div>
+        </div>
+        <!-- 第 10 组：体重 -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">体重趋势</span></div>
+          <div class="chart-wrap"><canvas id="tWeight"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== Templates ====== -->
+    <div id="p-templates" class="page">
+      <div class="page-title">模板管理</div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">编辑模板</span>
+          <div style="display:flex;gap:8px">
+            <select id="tplSelect" onchange="loadTemplate()">
+              {% for t in templates %}
+              <option value="{{ t.file }}">{{ t.name }}</option>
+              {% endfor %}
+            </select>
+            <button class="btn btn-sm btn-primary" onclick="saveTemplate()">保存</button>
+          </div>
+        </div>
+        <p style="font-size:12px;color:var(--text3);margin-bottom:12px">
+          修改下方 YAML 内容可自定义报告结构和分析提示词。每个 section 的 prompt 决定了 AI 对该板块的分析角度。
+        </p>
+        <textarea class="template-code" id="tplCode">加载中...</textarea>
+        <div class="status" id="tplStatus" style="margin-top:12px"></div>
+      </div>
+    </div>
+
+    <!-- ====== Settings ====== -->
+    <div id="p-settings" class="page">
+      <div class="page-title">系统设置</div>
+
+      <div class="settings-nav">
+        <div class="settings-tab active" onclick="switchSetTab('basic', this)">基础设置</div>
+        <div class="settings-tab" onclick="switchSetTab('llm', this)">大模型配置</div>
+        <div class="settings-tab" onclick="switchSetTab('prefs', this)">报告偏好</div>
+        <div class="settings-tab" onclick="switchSetTab('automation', this)">自动化与推送</div>
+        <div class="settings-tab" onclick="switchSetTab('data', this)">数据管理</div>
+      </div>
+
+      <!-- Basic Panel -->
+      <div id="set-basic" class="settings-panel active">
+        <!-- Theme Settings -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">外观设置</span></div>
+          <div class="settings-grid">
+            <div class="field-row">
+              <div class="field">
+                <label>主题风格</label>
+                <select id="s-theme" onchange="applyTheme()">
+                  <option value="dark">暗夜 (Dark)</option>
+                  <option value="light">明亮 (Light)</option>
+                  <option value="ocean">深海 (Ocean)</option>
+                  <option value="forest">森林 (Forest)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>自定义主色调 (Hex)</label>
+                <input type="text" id="s-accent-color" placeholder="#6366f1" onchange="applyTheme()">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Garmin Account -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Garmin 账号</span>
+            <button class="btn btn-sm" onclick="testGarmin()">测试连接</button>
+          </div>
+          <div class="settings-grid">
+            <div class="field-row">
+              <div class="field field-wide">
+                <label>邮箱 / 用户名</label>
+                <input type="text" id="s-garmin-email" placeholder="your_email@example.com">
+              </div>
+              <div class="field field-wide">
+                <label>密码</label>
+                <input type="password" id="s-garmin-password" placeholder="Garmin Connect 密码">
+              </div>
+              <div class="field">
+                <label>区域</label>
+                <select id="s-garmin-cn">
+                  <option value="true">中国区 (garmin.cn)</option>
+                  <option value="false">国际区 (garmin.com)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="status" id="garminTestStatus"></div>
+        </div>
+
+        <!-- Sync History -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">同步历史数据</span></div>
+          <div class="settings-grid">
+            <div class="field-row">
+              <div class="field">
+                <label>同步天数</label>
+                <select id="s-sync-days">
+                  <option value="7">最近 7 天</option>
+                  <option value="14">最近 14 天</option>
+                  <option value="30">最近 30 天</option>
+                  <option value="90">最近 90 天</option>
+                </select>
+              </div>
+              <button class="btn btn-primary" id="btn-sync-history" onclick="syncHistory()">开始同步</button>
+            </div>
+            <p class="settings-hint">此功能仅从佳明拉取历史数据并存入本地数据库，用于补全趋势图表，不会调用 AI 生成报告。</p>
+          </div>
+          <div class="status" id="syncHistoryStatus"></div>
+        </div>
+
+        <!-- App Settings -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">应用设置</span></div>
+          <div class="settings-grid">
+            <div class="field-row">
+              <div class="field">
+                <label>端口号</label>
+                <input type="number" id="s-app-port" value="8080">
+              </div>
+              <div class="field">
+                <label>自动打开浏览器</label>
+                <select id="s-app-autoopen">
+                  <option value="true">是</option>
+                  <option value="false">否</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>数据保留天数</label>
+                <input type="number" id="s-app-retention" value="365">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LLM Panel -->
+      <div id="set-llm" class="settings-panel">
+        <div class="card">
+          <div class="card-header"><span class="card-title">AI 大模型配置</span></div>
+          <div class="settings-grid">
+            <div class="field-row">
+              <div class="field">
+                <label>默认模型</label>
+                <select id="s-llm-default">
+                  <option value="deepseek">DeepSeek</option>
+                  <option value="claude">Claude</option>
+                  <option value="openai">GPT-4o</option>
+                  <option value="gemini">Gemini</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="settings-section-label">DeepSeek</div>
+            <div class="field-row">
+              <div class="field field-wide">
+                <label>API Key</label>
+                <input type="password" id="s-deepseek-key" placeholder="sk-...">
+              </div>
+              <div class="field">
+                <label>模型名称</label>
+                <input type="text" id="s-deepseek-model" value="deepseek-chat">
+              </div>
+              <div class="field field-wide">
+                <label>Base URL</label>
+                <input type="text" id="s-deepseek-url" value="https://api.deepseek.com">
+              </div>
+            </div>
+
+            <div class="settings-section-label">Claude</div>
+            <div class="field-row">
+              <div class="field field-wide">
+                <label>API Key</label>
+                <input type="password" id="s-claude-key" placeholder="sk-ant-...">
+              </div>
+              <div class="field">
+                <label>模型名称</label>
+                <input type="text" id="s-claude-model" value="claude-sonnet-4-6">
+              </div>
+            </div>
+
+            <div class="settings-section-label">OpenAI</div>
+            <div class="field-row">
+              <div class="field field-wide">
+                <label>API Key</label>
+                <input type="password" id="s-openai-key" placeholder="sk-...">
+              </div>
+              <div class="field">
+                <label>模型名称</label>
+                <input type="text" id="s-openai-model" value="gpt-4o">
+              </div>
+              <div class="field field-wide">
+                <label>Base URL（可填中转地址）</label>
+                <input type="text" id="s-openai-url" value="https://api.openai.com/v1">
+              </div>
+            </div>
+
+            <div class="settings-section-label">Gemini</div>
+            <div class="field-row">
+              <div class="field field-wide">
+                <label>API Key</label>
+                <input type="password" id="s-gemini-key" placeholder="AI...">
+              </div>
+              <div class="field">
+                <label>模型名称</label>
+                <input type="text" id="s-gemini-model" value="gemini-2.0-flash">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Prefs Panel -->
+      <div id="set-prefs" class="settings-panel">
+        <div class="card">
+          <div class="card-header"><span class="card-title">日报偏好</span></div>
+          <div class="settings-grid">
+            <div class="field-row">
+              <div class="field">
+                <label>语言</label>
+                <select id="s-report-lang">
+                  <option value="zh">中文</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>本地文件格式</label>
+                <select id="s-local-format">
+                  <option value="markdown">Markdown</option>
+                  <option value="html">HTML</option>
+                  <option value="both">两者都保存</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field" style="flex:1">
+                <label>自定义关注重点（自然语言描述，会传递给 AI）</label>
+                <textarea id="s-report-focus" rows="4" style="width:100%;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:9px 14px;border-radius:10px;font-size:13px;resize:vertical;outline:none;font-family:inherit" placeholder="例如：我是跑步爱好者，请重点分析睡眠和训练恢复"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Automation Panel -->
+      <div id="set-automation" class="settings-panel">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">飞书推送配置</span>
+            <button class="btn btn-sm" onclick="testPush('feishu')">测试飞书推送</button>
+          </div>
+          <div class="settings-grid">
+            <div class="field-row">
+              <div class="field">
+                <label>启用</label>
+                <select id="s-feishu-enabled">
+                  <option value="false">关闭</option>
+                  <option value="true">开启</option>
+                </select>
+              </div>
+              <div class="field field-wide">
+                <label>Webhook URL</label>
+                <input type="text" id="s-feishu-webhook" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/...">
+              </div>
+            </div>
+            <div class="settings-section-label">早安问候</div>
+            <div class="field-row">
+              <div class="field">
+                <label>启用早安问候</label>
+                <select id="s-feishu-morning-enabled">
+                  <option value="true">开启</option>
+                  <option value="false">关闭</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>早安推送时间</label>
+                <input type="time" id="s-feishu-morning-time" value="07:30">
+              </div>
+              <div class="field">
+                <label style="opacity:0">测试</label>
+                <button class="btn btn-sm" style="margin-top:2px" onclick="testPush('morning')">测试早安推送</button>
+              </div>
+            </div>
+            <div class="settings-section-label">每日推送</div>
+            <div class="field-row">
+              <div class="field">
+                <label>启用每日推送</label>
+                <select id="s-feishu-daily-enabled">
+                  <option value="true">开启</option>
+                  <option value="false">关闭</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>每日推送内容</label>
+                <select id="s-feishu-daily-mode">
+                  <option value="summary">仅每日总结</option>
+                  <option value="detail">仅详细分析</option>
+                  <option value="both">总结与详细分析</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>每日推送时间</label>
+                <input type="time" id="s-feishu-daily-time" value="00:00">
+              </div>
+            </div>
+            <div class="settings-section-label">每周推送</div>
+            <div class="field-row">
+              <div class="field">
+                <label>启用每周推送</label>
+                <select id="s-feishu-weekly-enabled">
+                  <option value="true">开启</option>
+                  <option value="false">关闭</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>每周推送内容</label>
+                <select id="s-feishu-weekly-mode">
+                  <option value="detail">仅趋势详细分析</option>
+                  <option value="both">趋势摘要与详细分析</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>每周推送日期</label>
+                <select id="s-feishu-weekly-day">
+                  <option value="0">周一</option>
+                  <option value="1">周二</option>
+                  <option value="2">周三</option>
+                  <option value="3">周四</option>
+                  <option value="4">周五</option>
+                  <option value="5">周六</option>
+                  <option value="6">周日</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>每周推送时间</label>
+                <input type="time" id="s-feishu-weekly-time" value="08:30">
+              </div>
+            </div>
+            <p class="settings-hint">系统只保留飞书自动推送。到点后会先自动生成一份最新报告，再立即推送；每日推送只发送日报，每周推送只发送趋势报告。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Data Management Panel -->
+      <div id="set-data" class="settings-panel">
+        <div class="card">
+          <div class="card-header"><span class="card-title">存储空间与清理</span></div>
+          <div class="settings-grid">
+            <div class="field-row">
+              <div class="field field-wide">
+                <label>应用数据目录 (App Support)</label>
+                <div style="font-family: monospace; background: var(--surface2); padding: 8px; border-radius: 6px; font-size: 13px; color: var(--text2);" id="data-dir-path">加载中...</div>
+              </div>
+            </div>
+            
+            <div class="field-row" style="margin-top: 16px;">
+              <div class="field">
+                <label>SQLite 数据库体积</label>
+                <div style="font-size: 18px; font-weight: 600;" id="data-size-db">-- MB</div>
+              </div>
+              <div class="field">
+                <label>本地报告文件体积</label>
+                <div style="font-size: 18px; font-weight: 600;" id="data-size-reports">-- MB</div>
+              </div>
+              <div class="field">
+                <label>日志文件体积</label>
+                <div style="font-size: 18px; font-weight: 600;" id="data-size-logs">-- MB</div>
+              </div>
+            </div>
+
+            <div class="settings-section-label">清理策略</div>
+            <div class="field-row" style="align-items: flex-end;">
+              <div class="field">
+                <label>清理旧报告文件 (保留近30天)</label>
+                <p class="settings-hint" style="margin-top:0">删除 /reports 目录下超过 30 天的 .md 和 .html 文件</p>
+              </div>
+              <div class="field">
+                <button class="btn btn-sm" onclick="cleanupData('reports')">立即清理</button>
+              </div>
+            </div>
+            
+            <div class="field-row" style="align-items: flex-end; margin-top: 12px;">
+              <div class="field">
+                <label>清空运行日志</label>
+                <p class="settings-hint" style="margin-top:0">删除 /logs 目录下的所有 app.log 文件</p>
+              </div>
+              <div class="field">
+                <button class="btn btn-sm" onclick="cleanupData('logs')">立即清理</button>
+              </div>
+            </div>
+            
+            <div class="field-row" style="align-items: flex-end; margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--border);">
+              <div class="field">
+                <label style="color: #ef4444;">危险：重置本地数据库</label>
+                <p class="settings-hint" style="margin-top:0">清空 health.db 中所有的原始佳明数据和 AI 生成的历史报告记录（不可恢复）</p>
+              </div>
+              <div class="field">
+                <button class="btn btn-sm" style="background: rgba(239, 68, 68, 0.1); color: #ef4444; border-color: rgba(239, 68, 68, 0.2);" onclick="cleanupData('db')">重置数据库</button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-top:8px">
+        <button class="btn btn-primary" onclick="saveSettings()">保存所有设置</button>
+        <button class="btn" onclick="loadSettings()">重新加载</button>
+      </div>
+      <div class="status" id="settingsStatus" style="margin-bottom:24px"></div>
+    </div>
+
+    <!-- ====== Help ====== -->
+    <div id="p-help" class="page">
+      <div class="page-title">帮助指南</div>
+      
+      <div class="card">
+        <div class="card-header"><span class="card-title">如何配置飞书机器人推送？</span></div>
+        <div class="report-box" style="padding: 24px">
+           <p style="margin-bottom: 12px; color: var(--text2);">飞书入口版本差异较大，请按下列任一方式获取可用 Webhook。系统会在定时触发时先生成一份最新报告，再立即推送，不会复用旧报告。</p>
+           
+           <h3 style="margin-top: 16px; margin-bottom: 8px; color: var(--text);">方式一：直接在群聊中添加（如果你的版本支持）</h3>
+           <ol style="line-height: 2;">
+              <li>打开飞书客户端，进入你想要接收报告的群聊（如果没有群聊，可以自己建一个仅包含自己的群）。</li>
+              <li>点击群聊右上角的「设置」图标，找到「群机器人」选项并点击「添加机器人」。</li>
+              <li>在弹出的面板中，选择「自定义机器人」。</li>
+              <li>为机器人设置一个名称（例如：健康助手）和描述，然后点击添加。</li>
+              <li>复制生成的 <strong>Webhook 地址</strong>。</li>
+           </ol>
+
+           <h3 style="margin-top: 24px; margin-bottom: 8px; color: var(--text);">方式二：通过“飞书机器人助手”应用（详细步骤）</h3>
+           <ol style="line-height: 2;">
+              <li>在飞书的全局搜索栏搜索并打开 <strong>「飞书机器人助手」</strong> 应用。</li>
+              <li>点击 <strong>“新建机器人应用”</strong>，然后进入 <strong>“流程设计”</strong>。</li>
+              <li>创建一个新流程，在“选择触发器”中选择 <strong>“Webhook 触发”</strong>。此时页面上就会给你提供一个唯一的 URL 地址（这就是你要填入本系统的 Webhook）。</li>
+              <li>在流程的下一步，配置一个 <strong>“发送飞书消息”</strong> 节点，并将其发送对象绑定到你的目标群聊或你个人。</li>
+              <li><strong>关键设置：</strong>在“消息标题”或“消息内容”的输入框里，你需要把 Webhook 接收到的数据放进去：
+                <ul style="padding-left: 20px; color: var(--text2); margin-top: 4px; margin-bottom: 4px;">
+                  <li>点击输入框上方工具栏最右侧的 <strong><code>⊕</code></strong>，或者输入 <code>{</code> 键。</li>
+                  <li>在弹出的变量列表中，优先选择来自前一个 Webhook 节点的 <code>text</code> 变量。</li>
+                  <li>选中它之后，输入框里就会出现一个胶囊形状的变量占位符。这样才能保证报告内容被成功渲染出来。</li>
+                </ul>
+              </li>
+              <li>点击完成，并将这个工作流 <strong>发布上线</strong>。</li>
+           </ol>
+
+           <p style="margin-top: 16px; padding: 12px; background: var(--surface2); border-radius: 8px; border-left: 3px solid var(--accent);">
+             <strong>最后一步：</strong> 请回到「系统设置」-「自动化与推送」页面粘贴 Webhook，并分别设置“每日推送”和“每周推送”。如果每日日报安排在凌晨 4 点前，系统会自动按刚结束的那一天生成并推送，更适合夜间查看训练状态。
+           </p>
+        </div>
+      </div>
+      
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ── Themes ──
+const themes = {
+  dark: { bg: '#0a0a0f', surface: '#13131a', surface2: '#1a1a24', text: '#e4e4e7', text2: '#8b8b96', text3: '#55555e', border: 'rgba(255,255,255,0.06)' },
+  light: { bg: '#f3f4f6', surface: '#ffffff', surface2: '#f9fafb', text: '#1f2937', text2: '#4b5563', text3: '#9ca3af', border: 'rgba(0,0,0,0.08)' },
+  ocean: { bg: '#0f172a', surface: '#1e293b', surface2: '#334155', text: '#f8fafc', text2: '#cbd5e1', text3: '#94a3b8', border: 'rgba(255,255,255,0.06)' },
+  forest: { bg: '#064e3b', surface: '#065f46', surface2: '#047857', text: '#ecfdf5', text2: '#a7f3d0', text3: '#6ee7b7', border: 'rgba(255,255,255,0.06)' }
+};
+
+function applyTheme() {
+  const t = document.getElementById('s-theme') ? document.getElementById('s-theme').value : localStorage.getItem('theme') || 'dark';
+  const accent = document.getElementById('s-accent-color') ? document.getElementById('s-accent-color').value : localStorage.getItem('accent') || '';
+  const root = document.documentElement;
+  
+  const theme = themes[t] || themes.dark;
+  Object.keys(theme).forEach(k => root.style.setProperty(`--${k}`, theme[k]));
+  
+  if (accent && /^#[0-9A-F]{6}$/i.test(accent)) {
+    root.style.setProperty('--accent', accent);
+    // Simple way to make an accent2 and glow
+    root.style.setProperty('--accent2', accent);
+  } else {
+    root.style.removeProperty('--accent');
+    root.style.removeProperty('--accent2');
+  }
+  
+  localStorage.setItem('theme', t);
+  if(accent) localStorage.setItem('accent', accent);
+}
+
+// ── Push Test ──
+async function testPush(type) {
+  // First save settings to ensure latest config is used
+  await saveSettings(true);
+  
+  const st = document.getElementById('settingsStatus');
+  st.className = 'status loading';
+  st.innerHTML = '<span class="spinner"></span> 正在发送飞书测试消息...';
+  
+  try {
+    const resp = await fetch('/api/test_push', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ type: type }),
+    });
+    const d = await resp.json();
+    st.className = d.ok ? 'status success' : 'status error';
+    st.textContent = d.ok ? d.message : d.error;
+  } catch(e) {
+    st.className = 'status error';
+    st.textContent = '请求错误: ' + e.message;
+  }
+  setTimeout(() => st.className = 'status', 5000);
+}
+
+// ── Sync History ──
+async function syncHistory() {
+  const btn = document.getElementById('btn-sync-history');
+  const st = document.getElementById('syncHistoryStatus');
+  const days = document.getElementById('s-sync-days').value;
+  
+  btn.disabled = true; btn.textContent = '同步中...';
+  st.className = 'status loading';
+  st.innerHTML = '<span class="spinner"></span> 正在拉取历史数据，此过程可能需要几分钟，请勿刷新页面...';
+  
+  try {
+    const resp = await fetch('/api/sync_history', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ days: days }),
+    });
+    const d = await resp.json();
+    st.className = d.ok ? 'status success' : 'status error';
+    st.textContent = d.ok ? d.message : d.error;
+  } catch(e) {
+    st.className = 'status error';
+    st.textContent = '请求错误: ' + e.message;
+  }
+  btn.disabled = false; btn.textContent = '开始同步';
+}
+
+// ── Data Management ──
+async function loadDataStats() {
+  try {
+    const resp = await fetch('/api/data/stats');
+    const d = await resp.json();
+    if (d.ok) {
+      document.getElementById('data-dir-path').textContent = d.path;
+      document.getElementById('data-size-db').textContent = d.db_size + ' MB';
+      document.getElementById('data-size-reports').textContent = d.reports_size + ' MB';
+      document.getElementById('data-size-logs').textContent = d.logs_size + ' MB';
+    }
+  } catch(e) {
+    console.error('Failed to load data stats:', e);
+  }
+}
+
+async function cleanupData(type) {
+  let confirmMsg = '确定要执行清理操作吗？';
+  if (type === 'db') {
+    confirmMsg = '⚠️ 警告：重置数据库会删除所有同步的健康记录和生成的历史报告（不可恢复）！确定要继续吗？';
+  } else if (type === 'reports') {
+    confirmMsg = '将删除 30 天前的本地 Markdown 和 HTML 报告文件，确定吗？';
+  } else if (type === 'logs') {
+    confirmMsg = '将清空应用运行日志，确定吗？';
+  }
+
+  if (!confirm(confirmMsg)) return;
+
+  const st = document.getElementById('settingsStatus');
+  st.className = 'status loading';
+  st.innerHTML = '<span class="spinner"></span> 正在清理...';
+
+  try {
+    const resp = await fetch('/api/data/cleanup', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ type: type }),
+    });
+    const d = await resp.json();
+    st.className = d.ok ? 'status success' : 'status error';
+    st.textContent = d.ok ? d.message : d.error;
+    if (d.ok) loadDataStats(); // Refresh stats after cleanup
+  } catch(e) {
+    st.className = 'status error';
+    st.textContent = '请求错误: ' + e.message;
+  }
+  setTimeout(() => st.className = 'status', 4000);
+}
+
+// ── Navigation ──
+function go(page, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('p-' + page).classList.add('active');
+  el.classList.add('active');
+  if (page === 'history') loadHistory();
+  if (page === 'trends') loadTrends();
+  if (page === 'templates') loadTemplate();
+  if (page === 'settings') loadSettings();
+}
+
+function switchSetTab(tab, el) {
+  document.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('set-' + tab).classList.add('active');
+  el.classList.add('active');
+  if (tab === 'data') loadDataStats();
+}
+
+function onTypeSwitch() {
+  const t = document.getElementById('rType').value;
+  document.getElementById('fDate').style.display = t === 'daily' ? '' : 'none';
+  document.getElementById('fDays').style.display = t === 'trend' ? '' : 'none';
+  const templateSelect = document.getElementById('rTemplate');
+  const templateWrap = document.getElementById('rTemplateWrap');
+  const targetKind = t === 'trend' ? 'trend' : 'daily';
+  let firstMatch = '';
+  let visibleCount = 0;
+  Array.from(templateSelect.options).forEach(option => {
+    const matched = (option.dataset.kind || 'daily') === targetKind;
+    option.hidden = !matched;
+    if (matched) {
+      visibleCount += 1;
+      if (!firstMatch) firstMatch = option.value;
+    }
+  });
+  if (!templateSelect.selectedOptions.length || templateSelect.selectedOptions[0].hidden) {
+    templateSelect.value = firstMatch;
+  }
+  templateWrap.style.display = visibleCount > 1 ? '' : 'none';
+}
+
+// ── Generate ──
+let currentMd = '';
+async function sendMorningGreeting() {
+  const btn = document.getElementById('greetBtn');
+  const st = document.getElementById('greetStatus');
+  btn.disabled = true; btn.textContent = '生成中...';
+  st.className = 'status loading';
+  st.innerHTML = '<span class="spinner"></span> 正在拉取晨间数据并生成早安问候...';
+
+  try {
+    const resp = await fetch('/api/greeting/morning', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        model: document.getElementById('rModel').value,
+        push_feishu: true,
+      }),
+    });
+    const d = await resp.json();
+    if (d.ok) {
+      currentMd = d.content;
+      document.getElementById('reportBox').innerHTML = marked.parse(d.content);
+      document.getElementById('reportCard').style.display = '';
+      st.className = 'status success';
+      st.textContent = '早安问候已生成并推送到飞书';
+    } else {
+      st.className = 'status error';
+      st.textContent = '生成失败：' + d.error;
+    }
+  } catch(e) {
+    st.className = 'status error';
+    st.textContent = '请求错误：' + e.message;
+  }
+  btn.disabled = false; btn.textContent = '🌅 发送早安问候';
+}
+
+async function generate() {
+  const btn = document.getElementById('genBtn');
+  const st = document.getElementById('status');
+  btn.disabled = true; btn.textContent = '生成中...';
+  st.className = 'status loading';
+  st.innerHTML = '<span class="spinner"></span> 正在拉取佳明数据并生成 AI 分析...';
+
+  try {
+    const resp = await fetch('/api/generate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        type: document.getElementById('rType').value,
+        model: document.getElementById('rModel').value,
+        date: document.getElementById('rDate').value,
+        days: document.getElementById('rDays').value,
+        template: document.getElementById('rTemplate').value,
+      }),
+    });
+    const d = await resp.json();
+    if (d.ok) {
+      currentMd = d.content;
+      document.getElementById('reportBox').innerHTML = marked.parse(d.content);
+      document.getElementById('reportCard').style.display = '';
+      st.className = 'status success';
+      st.textContent = '- 报告已生成并保存到本地';
+      refreshRecent();
+      loadTrends();
+    } else {
+      st.className = 'status error';
+      st.textContent = '生成失败：' + d.error;
+    }
+  } catch(e) {
+    st.className = 'status error';
+    st.textContent = '请求错误：' + e.message;
+  }
+  btn.disabled = false; btn.textContent = '生成报告';
+}
+
+function copyReport() {
+  navigator.clipboard.writeText(currentMd).then(() => {
+    const btn = event.target;
+    btn.textContent = '已复制';
+    setTimeout(() => btn.textContent = '复制 Markdown', 1500);
+  });
+}
+
+// ── Load report ──
+async function loadReport(id) {
+  const d = await (await fetch('/api/report/' + id)).json();
+  if (d.content) {
+    currentMd = d.content;
+    document.getElementById('reportBox').innerHTML = marked.parse(d.content);
+    document.getElementById('reportCard').style.display = '';
+    go('dashboard', document.querySelectorAll('.nav-item')[0]);
+  }
+}
+
+// ── Recent list ──
+async function refreshRecent() {
+  const reports = await (await fetch('/api/reports')).json();
+  renderList('recentList', reports.slice(0, 8));
+}
+async function loadHistory() {
+  const reports = await (await fetch('/api/reports')).json();
+  renderList('histList', reports, true);
+}
+function renderList(id, reports, isHist) {
+  const ul = document.getElementById(id);
+  const map = {daily:'日报', trend_7d:'7天', trend_14d:'14天', trend_30d:'30天'};
+  if (!reports.length) { ul.innerHTML = '<li class="empty">暂无报告</li>'; return; }
+  ul.innerHTML = reports.map(r => `
+    <li class="ritem" onclick="${isHist ? 'loadHistReport' : 'loadReport'}(${r.id})">
+      <span class="rbadge ${r.type==='daily'?'rbadge-daily':'rbadge-trend'}">${map[r.type]||r.type}</span>
+      <span class="rdate">${r.date}</span>
+      <span class="rmodel">${r.model||''}</span>
+    </li>`).join('');
+}
+async function loadHistReport(id) {
+  const d = await (await fetch('/api/report/' + id)).json();
+  if (d.content) document.getElementById('histDetail').innerHTML = marked.parse(d.content);
+}
+
+// ── Charts ──
+const C = {};
+function kill(id) { if (C[id]) { C[id].destroy(); delete C[id]; } }
+const chartDefaults = {
+  responsive: true, maintainAspectRatio: false,
+  plugins: { legend: { labels: { color: '#8b8b96', font: { size: 11 }, boxWidth: 10 } } },
+  scales: {
+    x: { ticks: { color: '#55555e', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.03)' } },
+    y: { ticks: { color: '#55555e', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.03)' } }
+  }
+};
+function mk(id, labels, datasets, type='line') {
+  kill(id);
+  C[id] = new Chart(document.getElementById(id).getContext('2d'), {
+    type, data: { labels, datasets },
+    options: JSON.parse(JSON.stringify(chartDefaults))
+  });
+}
+function toSeries(values) {
+  return values.map(v => (v === undefined || v === null || v === '' ? null : v));
+}
+
+// Chart configuration and state
+const CHART_CONFIG = [
+  { id: 'c_sleep', title: '睡眠评分与时长', elementId: 'tSleep' },
+  { id: 'c_hr', title: '静息心率与血氧', elementId: 'tHR' },
+  { id: 'c_hrv', title: 'HRV 趋势', elementId: 'tHRV' },
+  { id: 'c_recovery', title: '身体电量收支', elementId: 'tRecovery' },
+  { id: 'c_stress', title: '平均压力', elementId: 'tStress' },
+  { id: 'c_readiness', title: '训练准备度与状态', elementId: 'tReadiness' },
+  { id: 'c_steps', title: '日常步数', elementId: 'tSteps' },
+  { id: 'c_calories', title: '热量与强度分钟', elementId: 'tCalories' },
+  { id: 'c_hydration', title: '补水与呼吸频率', elementId: 'tHydration' },
+  { id: 'c_weight', title: '体重趋势', elementId: 'tWeight' }
+];
+
+function initChartEditor() {
+  const container = document.getElementById('chartToggles');
+  const savedState = JSON.parse(localStorage.getItem('chartVisibility') || '{}');
+  
+  // Default to all visible if not set
+  if (Object.keys(savedState).length === 0) {
+    CHART_CONFIG.forEach(c => savedState[c.id] = true);
+    localStorage.setItem('chartVisibility', JSON.stringify(savedState));
+  }
+
+  container.innerHTML = CHART_CONFIG.map(c => `
+    <div class="chart-toggle ${savedState[c.id] !== false ? 'active' : ''}" 
+         onclick="toggleChartVisibility('${c.id}', this)">
+      <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polyline></svg>
+      ${c.title}
+    </div>
+  `).join('');
+  
+  applyChartVisibility();
+}
+
+function toggleChartEditor() {
+  const editor = document.getElementById('chartEditor');
+  editor.style.display = editor.style.display === 'none' ? 'block' : 'none';
+}
+
+function toggleChartVisibility(id, el) {
+  const savedState = JSON.parse(localStorage.getItem('chartVisibility') || '{}');
+  const isNowActive = !el.classList.contains('active');
+  
+  if (isNowActive) {
+    el.classList.add('active');
+  } else {
+    el.classList.remove('active');
+  }
+  
+  savedState[id] = isNowActive;
+  localStorage.setItem('chartVisibility', JSON.stringify(savedState));
+  applyChartVisibility();
+}
+
+function applyChartVisibility() {
+  const savedState = JSON.parse(localStorage.getItem('chartVisibility') || '{}');
+  CHART_CONFIG.forEach(c => {
+    const card = document.getElementById(c.elementId).closest('.card');
+    if (card) {
+      card.style.display = savedState[c.id] !== false ? '' : 'none';
+    }
+  });
+}
+
+async function loadTrends() {
+  const days = document.getElementById('trendRange').value;
+  const raw = await (await fetch('/api/trend?days='+days)).json();
+  const data = raw.reverse(); const labels = data.map(d=>d.date.slice(5));
+  mk('tSleep', labels, [
+    { label:'睡眠评分', data:toSeries(data.map(d=>d.sleep_score)), borderColor:'#6366f1',
+      backgroundColor:'rgba(99,102,241,0.08)', fill:true, tension:0.35, pointRadius:2, borderWidth:2, yAxisID: 'y' },
+    { label:'时长(h)', data:toSeries(data.map(d=>d.sleep_duration)), borderColor:'#a78bfa',
+      tension:0.35, pointRadius:2, borderWidth:1.5, borderDash:[4,4], yAxisID: 'y1' }
+  ], 'line', {
+    y: { type: 'linear', display: true, position: 'left', min: 0, max: 100 },
+    y1: { type: 'linear', display: true, position: 'right', min: 0, grid: { drawOnChartArea: false } }
+  });
+
+  mk('tHR', labels, [
+    { label:'静息心率', data:toSeries(data.map(d=>d.resting_hr)), borderColor:'#f87171',
+      tension:0.35, pointRadius:2, borderWidth:2, yAxisID: 'y' },
+    { label:'平均心率', data:toSeries(data.map(d=>d.avg_hr)), borderColor:'#fb7185',
+      tension:0.35, pointRadius:2, borderWidth:1.5, borderDash:[4,4], yAxisID: 'y' },
+    { label:'血氧(%)', data:toSeries(data.map(d=>d.spo2_avg)), borderColor:'#22c55e',
+      tension:0.35, pointRadius:2, borderWidth:1.5, yAxisID: 'y1' }
+  ], 'line', {
+    y: { type: 'linear', display: true, position: 'left' },
+    y1: { type: 'linear', display: true, position: 'right', min: 80, max: 100, grid: { drawOnChartArea: false } }
+  });
+
+  mk('tHRV', labels, [
+    { label:'昨夜 HRV', data:toSeries(data.map(d=>d.hrv_last_night)), borderColor:'#34d399',
+      tension:0.35, pointRadius:2, borderWidth:2 },
+    { label:'7天均值', data:toSeries(data.map(d=>d.hrv_weekly_avg)), borderColor:'#059669',
+      tension:0.35, pointRadius:0, borderWidth:1.5, borderDash:[4,4] }
+  ]);
+
+  mk('tRecovery', labels, [
+    { label:'恢复充电量', data:toSeries(data.map(d=>d.body_battery_charged)), borderColor:'#14b8a6',
+      tension:0.35, pointRadius:2, borderWidth:2 },
+    { label:'日间消耗量', data:toSeries(data.map(d=>d.body_battery_drained)), borderColor:'#0f766e',
+      tension:0.35, pointRadius:2, borderWidth:1.5, borderDash:[4,4] }
+  ], 'line', {
+    y: { type: 'linear', display: true, position: 'left', min: 0 }
+  });
+
+  mk('tStress', labels, [{
+    label:'平均压力', data:toSeries(data.map(d=>d.avg_stress)), borderColor:'#fbbf24',
+    backgroundColor:'rgba(251,191,36,0.06)', fill:true, tension:0.35, pointRadius:2, borderWidth:2
+  }], 'line', {
+    y: { type: 'linear', display: true, position: 'left', min: 0, max: 100 }
+  });
+
+  mk('tReadiness', labels, [
+    { label:'训练准备度', data:toSeries(data.map(d=>d.training_readiness)), borderColor:'#f59e0b',
+      tension:0.35, pointRadius:2, borderWidth:2, yAxisID: 'y' },
+    { label:'VO2max', data:toSeries(data.map(d=>d.vo2max_running)), borderColor:'#38bdf8',
+      tension:0.35, pointRadius:2, borderWidth:1.5, yAxisID: 'y1' }
+  ], 'line', {
+    y: { type: 'linear', display: true, position: 'left', min: 0, max: 100 },
+    y1: { type: 'linear', display: true, position: 'right', grid: { drawOnChartArea: false } }
+  });
+
+  mk('tSteps', labels, [{
+    label:'步数', data:toSeries(data.map(d=>d.steps)), borderColor:'#34d399',
+    backgroundColor:'rgba(52,211,153,0.1)', fill:true, tension:0.35, pointRadius:2, borderWidth:2
+  }], 'line', {
+    y: { type: 'linear', display: true, position: 'left', min: 0 }
+  });
+
+  mk('tCalories', labels, [{
+    label:'活跃卡路里', data:toSeries(data.map(d=>d.active_calories)), borderColor:'#8b5cf6',
+    tension:0.35, pointRadius:2, borderWidth:2, yAxisID: 'y'
+  }, {
+    label:'强度分钟', data:toSeries(data.map(d=>d.daily_intensity_total)), borderColor:'#f97316',
+    tension:0.35, pointRadius:2, borderWidth:1.5, yAxisID: 'y1'
+  }], 'line', {
+    y: { type: 'linear', display: true, position: 'left', min: 0 },
+    y1: { type: 'linear', display: true, position: 'right', min: 0, grid: { drawOnChartArea: false } }
+  });
+
+  mk('tHydration', labels, [{
+    label:'补水(ml)', data:toSeries(data.map(d=>d.hydration_value)), borderColor:'#60a5fa',
+    tension:0.35, pointRadius:2, borderWidth:2, yAxisID: 'y'
+  }, {
+    label:'呼吸频率', data:toSeries(data.map(d=>d.respiration_avg)), borderColor:'#06b6d4',
+    tension:0.35, pointRadius:2, borderWidth:1.5, yAxisID: 'y1'
+  }], 'line', {
+    y: { type: 'linear', display: true, position: 'left', min: 0 },
+    y1: { type: 'linear', display: true, position: 'right', min: 10, max: 25, grid: { drawOnChartArea: false } }
+  });
+
+  mk('tWeight', labels, [
+    { label:'体重(kg)', data:toSeries(data.map(d=>d.weight)), borderColor:'#ec4899',
+      tension:0.35, pointRadius:2, borderWidth:2, yAxisID: 'y' },
+    { label:'体脂率(%)', data:toSeries(data.map(d=>d.body_fat)), borderColor:'#f43f5e',
+      tension:0.35, pointRadius:2, borderWidth:1.5, borderDash:[4,4], yAxisID: 'y1' }
+  ], 'line', {
+    y: { type: 'linear', display: true, position: 'left' },
+    y1: { type: 'linear', display: true, position: 'right', grid: { drawOnChartArea: false } }
+  });
+  const updatedAt = document.getElementById('trendUpdatedAt');
+  if (data.length) {
+    updatedAt.textContent = `最近更新：${new Date().toLocaleString()} · 最新数据日期 ${data[data.length - 1].date}`;
+  } else {
+    updatedAt.textContent = '最近更新：暂无趋势数据';
+  }
+}
+
+async function refreshTrends() {
+  const btn = document.getElementById('trendRefreshBtn');
+  const st = document.getElementById('trendStatus');
+  const days = parseInt(document.getElementById('trendRange').value, 10);
+
+  btn.disabled = true;
+  btn.textContent = '刷新中...';
+  st.className = 'status loading';
+  st.innerHTML = '<span class="spinner"></span> 正在从 Garmin 拉取最新趋势数据并刷新图表...';
+
+  try {
+    const resp = await fetch('/api/sync_history', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ days })
+    });
+    const d = await resp.json();
+    if (!d.ok) {
+      st.className = 'status error';
+      st.textContent = d.error || '趋势刷新失败';
+      return;
+    }
+    await loadTrends();
+    st.className = 'status success';
+    st.textContent = `${d.message}，趋势图表已更新`;
+  } catch (e) {
+    st.className = 'status error';
+    st.textContent = '请求错误: ' + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '刷新趋势数据';
+  }
+}
+
+// ── Templates ──
+async function loadTemplate() {
+  const file = document.getElementById('tplSelect').value;
+  const d = await (await fetch('/api/template/' + file)).json();
+  document.getElementById('tplCode').value = d.content || '';
+}
+async function saveTemplate() {
+  const file = document.getElementById('tplSelect').value;
+  const content = document.getElementById('tplCode').value;
+  const st = document.getElementById('tplStatus');
+  try {
+    const d = await (await fetch('/api/template/' + file, {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ content }),
+    })).json();
+    st.className = d.ok ? 'status success' : 'status error';
+    st.textContent = d.ok ? '- 模板已保存' : '保存失败：' + d.error;
+  } catch(e) { st.className = 'status error'; st.textContent = '错误：' + e.message; }
+  setTimeout(() => st.className = 'status', 3000);
+}
+
+// ── Settings ──
+async function loadSettings() {
+  try {
+    const cfg = await (await fetch('/api/settings')).json();
+
+    // Theme UI sync
+    const savedTheme = localStorage.getItem('theme') || 'dark';
+    const savedAccent = localStorage.getItem('accent') || '';
+    if (document.getElementById('s-theme')) document.getElementById('s-theme').value = savedTheme;
+    if (document.getElementById('s-accent-color')) document.getElementById('s-accent-color').value = savedAccent;
+
+    // Garmin
+    document.getElementById('s-garmin-email').value = (cfg.garmin || {}).email || '';
+    document.getElementById('s-garmin-password').value = (cfg.garmin || {}).password || '';
+    document.getElementById('s-garmin-cn').value = String((cfg.garmin || {}).is_cn !== false);
+
+    // LLM
+    const llm = cfg.llm || {};
+    document.getElementById('s-llm-default').value = llm.default || 'deepseek';
+    document.getElementById('s-deepseek-key').value = (llm.deepseek || {}).api_key || '';
+    document.getElementById('s-deepseek-model').value = (llm.deepseek || {}).model || 'deepseek-chat';
+    document.getElementById('s-deepseek-url').value = (llm.deepseek || {}).base_url || 'https://api.deepseek.com';
+    document.getElementById('s-claude-key').value = (llm.claude || {}).api_key || '';
+    document.getElementById('s-claude-model').value = (llm.claude || {}).model || 'claude-sonnet-4-6';
+    document.getElementById('s-openai-key').value = (llm.openai || {}).api_key || '';
+    document.getElementById('s-openai-model').value = (llm.openai || {}).model || 'gpt-4o';
+    document.getElementById('s-openai-url').value = (llm.openai || {}).base_url || 'https://api.openai.com/v1';
+    document.getElementById('s-gemini-key').value = (llm.gemini || {}).api_key || '';
+    document.getElementById('s-gemini-model').value = (llm.gemini || {}).model || 'gemini-2.0-flash';
+
+    // Feishu
+    const feishu = (cfg.sync || {}).feishu || {};
+    document.getElementById('s-feishu-enabled').value = String(!!feishu.enabled);
+    document.getElementById('s-feishu-webhook').value = feishu.webhook_url || '';
+    
+    // Morning
+    const morning = (cfg.greeting || {}).morning || {};
+    document.getElementById('s-feishu-morning-enabled').value = String(morning.enabled !== false);
+    document.getElementById('s-feishu-morning-time').value = morning.time || '07:30';
+
+    document.getElementById('s-feishu-daily-enabled').value = String(feishu.daily_enabled !== false);
+    document.getElementById('s-feishu-daily-mode').value = feishu.daily_push_mode || feishu.push_mode || (feishu.summary_only === false ? 'both' : 'summary');
+    document.getElementById('s-feishu-daily-time').value = feishu.daily_time || '00:00';
+    document.getElementById('s-feishu-weekly-enabled').value = String(feishu.weekly_enabled !== false);
+    document.getElementById('s-feishu-weekly-mode').value = feishu.weekly_push_mode || 'detail';
+    document.getElementById('s-feishu-weekly-day').value = String(feishu.weekly_day || 0);
+    document.getElementById('s-feishu-weekly-time').value = feishu.weekly_time || '08:30';
+
+    // Report
+    const rpt = cfg.report || {};
+    document.getElementById('s-report-lang').value = rpt.language || 'zh';
+    document.getElementById('s-report-focus').value = rpt.focus || '';
+
+    // Local sync format
+    document.getElementById('s-local-format').value = ((cfg.sync || {}).local || {}).format || 'markdown';
+
+    // App
+    const ap = cfg.app || {};
+    document.getElementById('s-app-port').value = ap.port || 8080;
+    document.getElementById('s-app-autoopen').value = String(ap.auto_open_browser !== false);
+    document.getElementById('s-app-retention').value = ap.data_retention_days || 365;
+  } catch(e) {
+    console.error('Failed to load settings:', e);
+  }
+}
+
+async function saveSettings(silent = false) {
+  const st = document.getElementById('settingsStatus');
+  if (!silent) {
+    st.className = 'status loading';
+    st.innerHTML = '<span class="spinner"></span> 保存中...';
+  }
+
+  const payload = {
+    garmin: {
+      email: document.getElementById('s-garmin-email').value,
+      password: document.getElementById('s-garmin-password').value,
+      is_cn: document.getElementById('s-garmin-cn').value === 'true',
+    },
+    llm: {
+      default: document.getElementById('s-llm-default').value,
+      deepseek: {
+        api_key: document.getElementById('s-deepseek-key').value,
+        model: document.getElementById('s-deepseek-model').value,
+        base_url: document.getElementById('s-deepseek-url').value,
+      },
+      claude: {
+        api_key: document.getElementById('s-claude-key').value,
+        model: document.getElementById('s-claude-model').value,
+      },
+      openai: {
+        api_key: document.getElementById('s-openai-key').value,
+        model: document.getElementById('s-openai-model').value,
+        base_url: document.getElementById('s-openai-url').value,
+      },
+      gemini: {
+        api_key: document.getElementById('s-gemini-key').value,
+        model: document.getElementById('s-gemini-model').value,
+      },
+    },
+    sync: {
+      local: {
+        enabled: true,
+        format: document.getElementById('s-local-format').value,
+      },
+      feishu: {
+        enabled: document.getElementById('s-feishu-enabled').value === 'true',
+        webhook_url: document.getElementById('s-feishu-webhook').value,
+        daily_enabled: document.getElementById('s-feishu-daily-enabled').value === 'true',
+        daily_push_mode: document.getElementById('s-feishu-daily-mode').value,
+        daily_time: document.getElementById('s-feishu-daily-time').value,
+        weekly_enabled: document.getElementById('s-feishu-weekly-enabled').value === 'true',
+        weekly_push_mode: document.getElementById('s-feishu-weekly-mode').value,
+        weekly_day: parseInt(document.getElementById('s-feishu-weekly-day').value),
+        weekly_time: document.getElementById('s-feishu-weekly-time').value,
+      },
+    },
+    greeting: {
+      morning: {
+        enabled: document.getElementById('s-feishu-morning-enabled').value === 'true',
+        time: document.getElementById('s-feishu-morning-time').value,
+        feishu_push: true,
+      },
+    },
+    report: {
+      language: document.getElementById('s-report-lang').value,
+      focus: document.getElementById('s-report-focus').value,
+    },
+    app: {
+      port: parseInt(document.getElementById('s-app-port').value),
+      auto_open_browser: document.getElementById('s-app-autoopen').value === 'true',
+      data_retention_days: parseInt(document.getElementById('s-app-retention').value),
+    },
+  };
+
+  try {
+    const resp = await fetch('/api/settings', {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const d = await resp.json();
+    if (d.ok) {
+      if (!silent) {
+        st.className = 'status success';
+        st.textContent = '设置已保存到 config.yaml';
+      }
+    } else {
+      st.className = 'status error';
+      st.textContent = '保存失败: ' + d.error;
+    }
+  } catch(e) {
+    st.className = 'status error';
+    st.textContent = '请求错误: ' + e.message;
+  }
+  if (!silent) setTimeout(() => st.className = 'status', 4000);
+}
+
+async function testGarmin() {
+  const st = document.getElementById('garminTestStatus');
+  st.className = 'status loading';
+  st.innerHTML = '<span class="spinner"></span> 正在测试 Garmin 连接...';
+  try {
+    const resp = await fetch('/api/garmin/test', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        email: document.getElementById('s-garmin-email').value,
+        password: document.getElementById('s-garmin-password').value,
+        is_cn: document.getElementById('s-garmin-cn').value === 'true',
+      }),
+    });
+    const d = await resp.json();
+    st.className = d.ok ? 'status success' : 'status error';
+    st.textContent = d.ok ? d.message : d.error;
+  } catch(e) {
+    st.className = 'status error';
+    st.textContent = '请求错误: ' + e.message;
+  }
+  setTimeout(() => st.className = 'status', 5000);
+}
+
+// ── Init ──
+document.addEventListener('DOMContentLoaded', () => {
+  // Apply saved theme on load
+  const savedTheme = localStorage.getItem('theme');
+  const savedAccent = localStorage.getItem('accent');
+  if (savedTheme) {
+    const root = document.documentElement;
+    const theme = themes[savedTheme] || themes.dark;
+    Object.keys(theme).forEach(k => root.style.setProperty(`--${k}`, theme[k]));
+  }
+  if (savedAccent && /^#[0-9A-F]{6}$/i.test(savedAccent)) {
+    document.documentElement.style.setProperty('--accent', savedAccent);
+    document.documentElement.style.setProperty('--accent2', savedAccent);
+  }
+  
+  onTypeSwitch();
+  initChartEditor();
+  loadTrends();
+});
+</script>
+</body>
+</html>
